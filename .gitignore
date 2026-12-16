@@ -122,3 +122,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+.sf/
+PROJECT_REPORT/~$*

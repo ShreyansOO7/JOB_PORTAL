@@ -95,7 +95,9 @@ const appRouter = createBrowserRouter([
       </ProtectedRoute>
     ),
   },
-]);
+], {
+  basename: import.meta.env.BASE_URL,
+});
 
 function App() {
   return (
