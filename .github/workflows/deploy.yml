@@ -38,8 +38,11 @@ jobs:
         working-directory: Frontend
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'http://localhost:5011' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
+          if [ -z "$VITE_API_URL" ]; then
+            export VITE_API_URL="http://localhost:5011"
+          fi
           npm run build
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
@@ -69,11 +72,14 @@ jobs:
     name: Trigger Backend Deploy Hook (Optional)
     needs: build-frontend
     runs-on: ubuntu-latest
-    if: ${{ secrets.BACKEND_DEPLOY_HOOK_URL != '' }}
 
     steps:
       - name: Trigger Render / Railway Backend Deploy Hook
         env:
           HOOK_URL: ${{ secrets.BACKEND_DEPLOY_HOOK_URL }}
         run: |
-          curl -fsSL -X POST "$HOOK_URL"
+          if [ -n "$HOOK_URL" ]; then
+            curl -fsSL -X POST "$HOOK_URL"
+          else
+            echo "BACKEND_DEPLOY_HOOK_URL secret not set; skipping backend webhook."
+          fi
