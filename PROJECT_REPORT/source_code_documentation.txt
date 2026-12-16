@@ -1,0 +1,239 @@
+================================================================================
+JOB HUNT - MERN JOB PORTAL
+COMPLETE SOURCE CODE DOCUMENTATION
+================================================================================
+Project Directory: JOB-PORTAL-master
+Course: Web Development-II (CA222B) | MCA Academic Session 2026-27
+Institution: KIET Group of Institutions (An Autonomous Institute)
+
+NOTE: Environment secrets (.env values) and node_modules are intentionally excluded.
+
+================================================================================
+1. REPOSITORY STRUCTURE OVERVIEW
+================================================================================
+JOB-PORTAL-master/
+|-- Backend/
+|   |-- index.js
+|   |-- package.json
+|   |-- controllers/
+|   |   |-- application.controller.js
+|   |   |-- company.controller.js
+|   |   |-- job.controller.js
+|   |   |-- user.controller.js
+|   |-- middleware/
+|   |   |-- isAuthenticated.js
+|   |   |-- multer.js
+|   |-- models/
+|   |   |-- application.model.js
+|   |   |-- company.model.js
+|   |   |-- job.model.js
+|   |   |-- user.model.js
+|   |-- routes/
+|   |   |-- application.route.js
+|   |   |-- company.route.js
+|   |   |-- job.route.js
+|   |   |-- user.route.js
+|   |-- utils/
+|       |-- aiClient.js
+|       |-- cloud.js
+|       |-- datauri.js
+|       |-- db.js
+|       |-- mailer.js
+|-- Frontend/
+    |-- index.html
+    |-- package.json
+    |-- vite.config.js
+    |-- tailwind.config.js
+    |-- components.json
+    |-- src/
+        |-- App.jsx
+        |-- main.jsx
+        |-- index.css
+        |-- lib/utils.js
+        |-- utils/data.js
+        |-- redux/
+        |   |-- store.js
+        |   |-- authSlice.js
+        |   |-- jobSlice.js
+        |   |-- companyslice.js
+        |   |-- applicationSlice.js
+        |-- hooks/
+        |   |-- useGetAllJobs.jsx
+        |   |-- useGetAllAppliedJobs.jsx
+        |   |-- usegetAllCompanies.jsx
+        |   |-- useGetAllJAdminobs.jsx
+        |   |-- useGetCompanyById.jsx
+        |-- components/
+            |-- authentication/ (Login, Register, VerifyOtp, ResetPassword)
+            |-- components_lite/ (Home, Navbar, Header, Categories, LatestJobs,
+            |   JobCards, Jobs, Job1, Filtercard, Browse, Description,
+            |   RecommendedJobs, Profile, EditProfileModal, AppliedJob,
+            |   SavedJobs, Footer, PrivacyPolicy, TermsofService, TermsAndConditions)
+            |-- admincomponent/ (ProtectedRoute, Companies, CompaniesTable,
+            |   CompanyCreate, CompanySetup, AdminJobs, AdminJobsTable,
+            |   PostJob, Applicants, ApplicantsTable)
+            |-- ui/ (avatar, badge, button, carousel, dialog, input, label,
+                popover, radio-group, select, sonner, table)
+
+================================================================================
+2. BACKEND ARCHITECTURE & MODULE REFERENCE
+================================================================================
+
+2.1 Entry Point: Backend/index.js
+- Runtime: Node.js (ES Modules, "type": "module" in package.json)
+- Framework: Express.js (^4.21.2)
+- Port: process.env.PORT || 5001 (configured to 5011 in local environment to match Frontend/src/utils/data.js)
+- Middleware Pipeline:
+  1. express.json() - parses JSON request bodies
+  2. express.urlencoded({ extended: true }) - parses URL-encoded payloads
+  3. cookieParser() - parses HTTP cookies (reads JWT token from req.cookies.token)
+  4. cors({ origin: allowedOrigins, credentials: true }) - parses comma-separated CORS_ORIGIN env var
+- Mounted API Routers:
+  - /api/user -> routes/user.route.js
+  - /api/company -> routes/company.route.js
+  - /api/job -> routes/job.route.js
+  - /api/application -> routes/application.route.js
+- Production Static Serving:
+  - When NODE_ENV === "production", serves ./Frontend/dist and falls back to index.html for SPA routes.
+- Startup: Calls connectDB() inside app.listen(PORT, ...).
+
+2.2 Database & Utilities (Backend/utils/)
+- db.js: connectDB() calls mongoose.connect(process.env.MONGO_URI); logs "MongoDB Connected..." or exits with code 1 on failure.
+- cloud.js: Configures cloudinary.v2 using CLOUD_NAME, CLOUD_API, API_SECRET env vars.
+- datauri.js: getDataUri(file) uses DataUriParser from "datauri/parser.js" and path.extname(file.originalname) to convert Multer memory buffer into a Data URI string for Cloudinary upload.
+- mailer.js: createTransporter() configures Nodemailer Gmail OAuth2 transport (EMAIL_USER, CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN). Exports sendOtpEmail(to, otp) with HTML template stating 10-minute expiration. (Note: currently not invoked in user.controller.js because OTP routes are disabled in the active build.)
+- aiClient.js: askAI(systemPrompt, userPrompt) sends a POST request to `${AI_BASE_URL}/chat/completions` with Bearer AI_API_KEY, AI_MODEL, temperature 0.2, max_tokens 200, and an 8-second AbortController timeout.
+
+2.3 Middleware (Backend/middleware/)
+- isAuthenticated.js: authenticateToken(req, res, next) reads req.cookies.token, verifies with jwt.verify(token, process.env.JWT_SECRET), assigns req.id = decoded.userId, and calls next(). Returns HTTP 401 if missing or invalid.
+- multer.js: Uses multer.memoryStorage() and exports singleUpload = multer({ storage }).single("file").
+
+2.4 Mongoose Models & Schemas (Backend/models/)
+1. User (user.model.js, collection: "users")
+   - fullname: String, required
+   - email: String, required, unique
+   - phoneNumber: String, required, unique
+   - password: String, required (bcrypt hash)
+   - isVerified: Boolean, default: false
+   - otp: String
+   - otpExpiry: Date
+   - role: String, enum: ["Student", "Recruiter"], default: "Student", required
+   - profile: {
+       bio: String,
+       skills: [String],
+       resume: String (URL),
+       company: ObjectId (ref: "Company"),
+       profilePhoto: String (default: "")
+     }
+   - termsAcceptedAt: Date
+   - timestamps: true (createdAt, updatedAt)
+
+2. Company (company.model.js, collection: "companies")
+   - name: String, required, unique
+   - description: String
+   - website: String
+   - location: String
+   - logo: String (Cloudinary URL)
+   - userId: ObjectId (ref: "User"), required
+   - timestamps: true
+
+3. Job (job.model.js, collection: "jobs")
+   - title: String, required
+   - description: String, required
+   - requirements: [String]
+   - salary: String, required (controller parses Number(salary))
+   - experienceLevel: Number, required
+   - location: String, required
+   - jobType: String, required
+   - position: Number, required
+   - company: ObjectId (ref: "Company"), required
+   - created_by: ObjectId (ref: "User"), required
+   - applications: [ObjectId (ref: "Application")]
+   - timestamps: true
+
+4. Application (application.model.js, collection: "applications")
+   - job: ObjectId (ref: "Job"), required
+   - applicant: ObjectId (ref: "User"), required
+   - status: String, enum: ["pending", "accepted", "rejected"], default: "pending"
+   - timestamps: true
+
+2.5 Routes & Controllers (Backend/routes/ & Backend/controllers/)
+- User Routes (/api/user):
+  * POST /register (singleUpload) -> register: validates fullname, email, phoneNumber, password, role; checks duplicate email; optionally uploads profilePhoto to Cloudinary; hashes password with bcryptjs (salt 10); saves User with isVerified: true; returns 201.
+  * POST /verify-otp -> verifyOtp: currently disabled stub returning 200 ("Email verification is disabled.").
+  * POST /resend-otp -> resendOtp: currently disabled stub returning 501.
+  * POST /forgot-password -> forgotPassword: currently disabled stub returning 501.
+  * POST /reset-password -> resetPassword: currently disabled stub returning 501.
+  * POST /login -> login: validates email, password, role; checks bcrypt.compare; verifies role matches user.role (403 on mismatch); signs 1-day JWT ({ userId }); sets httpOnly, sameSite="Strict" cookie "token"; returns safeUser.
+  * POST /logout -> logout: clears "token" cookie (maxAge: 0); returns 200.
+  * POST /profile/update (authenticateToken, singleUpload) -> updateProfile: updates fullname, email, phoneNumber, profile.bio, profile.skills (comma-split), profile.resume (URL string), and optional profilePhoto via Cloudinary.
+
+- Company Routes (/api/company, all protected by authenticateToken):
+  * POST /register -> registerCompany: checks companyName, verifies uniqueness, creates Company with userId: req.id.
+  * GET /get -> getAllCompanies: finds all Company docs where userId === req.id.
+  * GET /get/:id -> getCompanyById: finds Company by req.params.id.
+  * PUT /update/:id (singleUpload) -> updateCompany: converts req.file via getDataUri and uploads logo to Cloudinary, updates name, description, website, location, logo. (Note: assumes req.file is present.)
+
+- Job Routes (/api/job):
+  * POST /post (authenticateToken) -> postJob: validates all 9 fields, splits requirements by comma, creates Job with company: companyId and created_by: req.id.
+  * GET /get (public) -> getAllJobs: filters title/description with case-insensitive $regex on req.query.keyword, populates company, sorts newest first.
+  * GET /getadminjobs (authenticateToken) -> getAdminJobs: finds Job docs created_by: req.id, populates company.
+  * GET /get/:id (public) -> getJobById: finds Job by id, populates applications.
+  * GET /recommendations/:id (public) -> getRecommendedJobs: fetches up to 12 candidate jobs ($ne: jobId), invokes askAI() with JSON prompts, parses JSON array of recommended IDs, preserves AI ordering, falls back to jobType/location matching or recent candidates if AI fails or returns empty, returns up to 6 jobs.
+
+- Application Routes (/api/application, all protected by authenticateToken):
+  * GET /apply/:id -> applyJob: checks duplicate Application ({ job: jobId, applicant: userId }), creates Application, pushes application._id to job.applications, saves Job.
+  * GET /get -> getAppliedJobs: finds Application docs for req.id, sorts newest first, populates job and nested company.
+  * GET /:id/applicants -> getApplicants: finds Job by id, populates applications and nested applicant.
+  * POST /status/:id/update -> updateStatus: finds Application by id, sets status = status.toLowerCase(), saves.
+
+================================================================================
+3. FRONTEND ARCHITECTURE & MODULE REFERENCE
+================================================================================
+
+3.1 Entry & Store
+- main.jsx: Mounts React 18 StrictMode app wrapped in Redux Provider, redux-persist PersistGate, and Sonner Toaster.
+- utils/data.js: Exports USER_API_ENDPOINT, JOB_API_ENDPOINT, APPLICATION_API_ENDPOINT, COMPANY_API_ENDPOINT pointing to http://localhost:5011/api/*.
+- redux/store.js: Combines authReducer, jobSlice/jobReducer, companyReducer, applicationSlice with redux-persist localStorage persistence ("root").
+- redux/authSlice.js: State { loading, user }; actions setLoading, setUser.
+- redux/jobSlice.js: State { allJobs, allAdminJobs, singleJob, searchJobByText, allAppliedJobs, searchedQuery, savedJobs }; actions include saveJob (client-side bookmark toggle stored in Redux Persist).
+- redux/companyslice.js: State { singleCompany, companies, searchCompanyByText }.
+- redux/applicationSlice.js: State { applicants }.
+
+3.2 Routing (Frontend/src/App.jsx)
+Public & Student Routes:
+- / and /Home -> Home (redirects Recruiter to /admin/companies)
+- /login -> Login
+- /register -> Register
+- /verify-otp -> VerifyOtp
+- /forgot-password -> ResetPassword
+- /Jobs -> Jobs (filter sidebar + animated job grid)
+- /Browse -> Browse (search results view)
+- /description/:id -> Description (job detail, Apply button, RecommendedJobs)
+- /Profile -> Profile (user info, skills, resume link, EditProfileModal, AppliedJob table)
+- /saved-jobs -> SavedJobs (bookmarked jobs list)
+- /terms, /PrivacyPolicy, /TermsofService -> Legal/policy pages
+
+Protected Recruiter Routes (wrapped in ProtectedRoute checking user.role === "Recruiter"):
+- /admin/companies -> Companies
+- /admin/companies/create -> CompanyCreate
+- /admin/companies/:id -> CompanySetup
+- /admin/jobs -> AdminJobs
+- /admin/jobs/create -> PostJob
+- /admin/jobs/:id/applicants -> Applicants
+
+3.3 Custom Hooks (Frontend/src/hooks/)
+- useGetAllJobs.jsx: Fetches GET /api/job/get?keyword=${searchedQuery} and dispatches setAllJobs.
+- useGetAllAppliedJobs.jsx: Fetches GET /api/application/get and dispatches setAllAppliedJobs.
+- usegetAllCompanies.jsx: Fetches GET /api/company/get and dispatches setCompanies.
+- useGetAllJAdminobs.jsx: Fetches GET /api/job/getadminjobs and dispatches setAllAdminJobs.
+- useGetCompanyById.jsx: Fetches GET /api/company/get/:id and dispatches setSingleCompany.
+
+3.4 Key Implemented Observations & Edge Cases
+1. OTP & Password Reset Endpoints: Frontend pages (/verify-otp, /forgot-password) and Nodemailer transporter (Backend/utils/mailer.js) are implemented, while Backend/controllers/user.controller.js currently sets isVerified: true on registration and disables verifyOtp (200), resendOtp (501), forgotPassword (501), and resetPassword (501).
+2. Company Logo Update: company.controller.js updateCompany expects req.file (calls getDataUri(file) unconditionally), so uploading a logo image is required when updating company details.
+3. Saved Jobs Persistence: Bookmarked jobs are persisted client-side via redux-persist in jobSlice.savedJobs rather than a separate MongoDB collection.
+4. Resume Storage: EditProfileModal.jsx accepts a Resume/Portfolio URL string rather than a binary PDF upload, whereas profile photos and company logos upload via Multer + DataURI + Cloudinary.
+5. AdminJobsTable Edit Link: Line 77 navigates to /admin/companies/${job._id} instead of a dedicated job edit route (no job update/delete endpoint is defined in job.route.js).
+6. Footer Component: Footer.jsx omits a return statement in its arrow function body.
+================================================================================
